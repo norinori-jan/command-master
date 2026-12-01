@@ -99,3 +99,43 @@ footer span { color: #72f0b0; }
   .command-form label { font-size: 11px; }
   .command-form input { min-width: 130px; }
 }
+
+.level-select-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid #263345;
+  color: #a9b5c5;
+  font-size: 11px;
+}
+.level-select-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.level-select-row strong {
+  color: #72f0b0;
+  font: 10px "DM Mono", monospace;
+  white-space: nowrap;
+}
+
+.level-select-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid #263345;
+  color: #a9b5c5;
+  font-size: 11px;
+}
+.level-select-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.level-select-row strong {
+  color: #72f0b0;
+  font: 10px "DM Mono", monospace;
+  white-space: nowrap;
+}
