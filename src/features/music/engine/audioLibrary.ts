@@ -1,3 +1,5 @@
+
+
 export type MusicSource =
   | "store-purchase"
   | "cd-import"
@@ -18,158 +20,372 @@ export type AudioTrack = {
   audioUrl: string;
 };
 
-const STORAGE_KEY = "command-masters-music-library";
+type StoredAudioTrack = Omit<AudioTrack, "audioUrl"> & {
+  blob: Blob;
+};
 
-const SUPPORTED_TYPES = [
-  "audio/mpeg",
-  "audio/mp3",
-  "audio/wav",
-  "audio/x-wav",
-  "audio/aiff",
-  "audio/x-aiff",
-  "audio/mp4",
-  "audio/aac",
-  "audio/x-m4a",
-];
+const DB_NAME = "command-masters-music-library";
+const DB_VERSION = 1;
+const STORE_NAME = "tracks";
 
-const SUPPORTED_EXTENSIONS = [
-  ".mp3",
-  ".wav",
-  ".aiff",
-  ".aif",
-  ".m4a",
-  ".aac",
-];
-
-const tracks: AudioTrack[] = [];
-
+let databasePromise: Promise<IDBDatabase> | null = null;
+let tracks: AudioTrack[] = [];
 let currentAudio: HTMLAudioElement | null = null;
-let currentObjectUrl: string | null = null;
+let currentTrackId: string | null = null;
+
+const objectUrls = new Map<string, string>();
 
 function createId(): string {
-  return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function isSupportedAudio(file: File): boolean {
-  const name = file.name.toLowerCase();
+function getDatabase(): Promise<IDBDatabase> {
+  if (databasePromise) {
+    return databasePromise;
+  }
 
-  return (
-    SUPPORTED_TYPES.includes(file.type) ||
-    SUPPORTED_EXTENSIONS.some((ext) => name.endsWith(ext))
+  databasePromise = new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) {
+      reject(new Error("このブラウザはIndexedDBに対応していません。"));
+      return;
+    }
+
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = () => {
+      const database = request.result;
+
+      if (!database.objectStoreNames.contains(STORE_NAME)) {
+        const store = database.createObjectStore(STORE_NAME, {
+          keyPath: "id",
+        });
+
+        store.createIndex("addedAt", "addedAt", {
+          unique: false,
+        });
+      }
+    };
+
+    request.onsuccess = () => {
+      const database = request.result;
+
+      database.onversionchange = () => {
+        database.close();
+        databasePromise = null;
+      };
+
+      resolve(database);
+    };
+
+    request.onerror = () => {
+      databasePromise = null;
+      reject(request.error ?? new Error("音源データベースを開けませんでした。"));
+    };
+
+    request.onblocked = () => {
+      databasePromise = null;
+      reject(new Error("別のタブがデータベースを使用しています。"));
+    };
+  });
+
+  return databasePromise;
+}
+
+function createTrackUrl(
+  id: string,
+  blob: Blob
+): string {
+  const existingUrl = objectUrls.get(id);
+
+  if (existingUrl) {
+    return existingUrl;
+  }
+
+  const url = URL.createObjectURL(blob);
+  objectUrls.set(id, url);
+
+  return url;
+}
+
+export async function initializeLibrary(): Promise<AudioTrack[]> {
+  const database = await getDatabase();
+
+  const storedTracks = await new Promise<StoredAudioTrack[]>(
+    (resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readonly");
+      const request = transaction.objectStore(STORE_NAME).getAll();
+
+      request.onsuccess = () => {
+        resolve(request.result as StoredAudioTrack[]);
+      };
+
+      request.onerror = () => {
+        reject(request.error ?? new Error("音源一覧を読み込めませんでした。"));
+      };
+    }
   );
-}
 
-function getTitle(fileName: string): string {
-  return fileName.replace(/\.[^/.]+$/, "");
+  const nextTracks = storedTracks
+    .sort((a, b) => b.addedAt - a.addedAt)
+    .map((stored) => {
+      return {
+        id: stored.id,
+        title: stored.title,
+        artist: stored.artist,
+        album: stored.album,
+        source: stored.source,
+        fileName: stored.fileName,
+        mimeType: stored.mimeType,
+        fileSize: stored.fileSize,
+        duration: stored.duration,
+        addedAt: stored.addedAt,
+        audioUrl: createTrackUrl(stored.id, stored.blob),
+      };
+    });
+
+  const activeIds = new Set(nextTracks.map((track) => track.id));
+
+  for (const [id, url] of objectUrls) {
+    if (!activeIds.has(id)) {
+      URL.revokeObjectURL(url);
+      objectUrls.delete(id);
+    }
+  }
+
+  tracks = nextTracks;
+  return [...tracks];
 }
 
 export function getTracks(): AudioTrack[] {
   return [...tracks];
 }
 
-export function importAudio(
+function readAudioDuration(file: File): Promise<number> {
+  return new Promise((resolve) => {
+    const temporaryUrl = URL.createObjectURL(file);
+    const audio = new Audio();
+
+    audio.preload = "metadata";
+    audio.src = temporaryUrl;
+
+    const cleanup = () => {
+      URL.revokeObjectURL(temporaryUrl);
+      audio.removeAttribute("src");
+      audio.load();
+    };
+
+    audio.onloadedmetadata = () => {
+      const duration = Number.isFinite(audio.duration)
+        ? audio.duration
+        : 0;
+
+      cleanup();
+      resolve(duration);
+    };
+
+    audio.onerror = () => {
+      cleanup();
+      resolve(0);
+    };
+  });
+}
+
+export async function importAudio(
   file: File,
   source: MusicSource = "other",
   artist = "",
   album = ""
 ): Promise<AudioTrack> {
-  return new Promise((resolve, reject) => {
-    if (!isSupportedAudio(file)) {
-      reject(new Error("対応していない音声形式です。"));
-      return;
-    }
+  const supportedExtensions = [
+    ".mp3",
+    ".wav",
+    ".aiff",
+    ".aif",
+    ".m4a",
+    ".aac",
+  ];
 
-    const audioUrl = URL.createObjectURL(file);
-    const audio = new Audio();
+  const extension = file.name
+    .toLowerCase()
+    .slice(file.name.lastIndexOf("."));
 
-    audio.preload = "metadata";
-    audio.src = audioUrl;
+  if (!supportedExtensions.includes(extension)) {
+    throw new Error("対応していない音声形式です。");
+  }
 
-    audio.onloadedmetadata = () => {
-      const track: AudioTrack = {
-        id: createId(),
-        title: getTitle(file.name),
-        artist,
-        album,
-        source,
-        fileName: file.name,
-        mimeType: file.type,
-        fileSize: file.size,
-        duration: Number.isFinite(audio.duration)
-          ? audio.duration
-          : 0,
-        addedAt: Date.now(),
-        audioUrl,
-      };
+  if (file.size === 0) {
+    throw new Error("ファイルの中身が空です。");
+  }
 
-      tracks.push(track);
-      resolve(track);
+  await initializeLibrary();
+
+  const duration = await readAudioDuration(file);
+  const id = createId();
+
+  const storedTrack: StoredAudioTrack = {
+    id,
+    title: file.name.replace(/\.[^.]+$/, ""),
+    artist,
+    album,
+    source,
+    fileName: file.name,
+    mimeType: file.type || "application/octet-stream",
+    fileSize: file.size,
+    duration,
+    addedAt: Date.now(),
+    blob: file,
+  };
+
+  const database = await getDatabase();
+
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, "readwrite");
+
+    transaction.objectStore(STORE_NAME).add(storedTrack);
+
+    transaction.oncomplete = () => resolve();
+
+    transaction.onerror = () => {
+      reject(transaction.error ?? new Error("音源を保存できませんでした。"));
     };
 
-    audio.onerror = () => {
-      URL.revokeObjectURL(audioUrl);
-      reject(new Error("音源を読み込めませんでした。"));
+    transaction.onabort = () => {
+      reject(transaction.error ?? new Error("音源の保存が中断されました。"));
     };
   });
+
+  await initializeLibrary();
+
+  const importedTrack = tracks.find((track) => track.id === id);
+
+  if (!importedTrack) {
+    throw new Error("保存した音源を一覧に追加できませんでした。");
+  }
+
+  return importedTrack;
 }
 
-export function playTrack(track: AudioTrack): void {
+export async function playTrack(track: AudioTrack): Promise<void> {
   stopTrack();
 
-  currentObjectUrl = track.audioUrl;
-  currentAudio = new Audio(track.audioUrl);
+  const audio = new Audio(track.audioUrl);
 
-  void currentAudio.play().catch((error) => {
-    console.error("音源の再生に失敗しました:", error);
-  });
+  currentAudio = audio;
+  currentTrackId = track.id;
+
+  audio.onended = () => {
+    if (currentAudio === audio) {
+      currentAudio = null;
+      currentTrackId = null;
+    }
+  };
+
+  audio.onerror = () => {
+    if (currentAudio === audio) {
+      currentAudio = null;
+      currentTrackId = null;
+    }
+  };
+
+  try {
+    await audio.play();
+  } catch (error) {
+    if (currentAudio === audio) {
+      currentAudio = null;
+      currentTrackId = null;
+    }
+
+    throw error;
+  }
 }
 
 export function pauseTrack(): void {
   currentAudio?.pause();
 }
 
-export function resumeTrack(): void {
-  if (currentAudio) {
-    void currentAudio.play().catch((error) => {
-      console.error("再生を再開できませんでした:", error);
-    });
+export async function resumeTrack(): Promise<void> {
+  if (!currentAudio) {
+    return;
   }
+
+  await currentAudio.play();
 }
 
 export function stopTrack(): void {
   if (currentAudio) {
     currentAudio.pause();
-    currentAudio.currentTime = 0;
-    currentAudio = null;
+    currentAudio.removeAttribute("src");
+    currentAudio.load();
   }
 
-  currentObjectUrl = null;
+  currentAudio = null;
+  currentTrackId = null;
 }
 
-export function removeTrack(id: string): void {
-  const index = tracks.findIndex((track) => track.id === id);
+export function getCurrentTrackId(): string | null {
+  return currentTrackId;
+}
 
-  if (index === -1) return;
-
-  const track = tracks[index];
-
-  if (currentObjectUrl === track.audioUrl) {
+export async function removeTrack(id: string): Promise<void> {
+  if (currentTrackId === id) {
     stopTrack();
   }
 
-  URL.revokeObjectURL(track.audioUrl);
-  tracks.splice(index, 1);
-}
+  const database = await getDatabase();
 
-export function clearLibrary(): void {
-  stopTrack();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, "readwrite");
 
-  tracks.forEach((track) => {
-    URL.revokeObjectURL(track.audioUrl);
+    transaction.objectStore(STORE_NAME).delete(id);
+
+    transaction.oncomplete = () => resolve();
+
+    transaction.onerror = () => {
+      reject(transaction.error ?? new Error("音源を削除できませんでした。"));
+    };
+
+    transaction.onabort = () => {
+      reject(transaction.error ?? new Error("音源の削除が中断されました。"));
+    };
   });
 
-  tracks.length = 0;
-  localStorage.removeItem(STORAGE_KEY);
+  const url = objectUrls.get(id);
+
+  if (url) {
+    URL.revokeObjectURL(url);
+    objectUrls.delete(id);
+  }
+
+  tracks = tracks.filter((track) => track.id !== id);
+}
+
+export async function clearLibrary(): Promise<void> {
+  stopTrack();
+
+  const database = await getDatabase();
+
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, "readwrite");
+
+    transaction.objectStore(STORE_NAME).clear();
+
+    transaction.oncomplete = () => resolve();
+
+    transaction.onerror = () => {
+      reject(transaction.error ?? new Error("ライブラリを消去できませんでした。"));
+    };
+
+    transaction.onabort = () => {
+      reject(transaction.error ?? new Error("消去処理が中断されました。"));
+    };
+  });
+
+  for (const url of objectUrls.values()) {
+    URL.revokeObjectURL(url);
+  }
+
+  objectUrls.clear();
+  tracks = [];
 }
 
 export function formatDuration(seconds: number): string {
@@ -184,9 +400,13 @@ export function formatDuration(seconds: number): string {
 }
 
 export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+
   if (bytes < 1024 * 1024) {
     return `${(bytes / 1024).toFixed(1)} KB`;
   }
 
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

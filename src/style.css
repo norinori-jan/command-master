@@ -139,3 +139,303 @@ footer span { color: #72f0b0; }
   font: 10px "DM Mono", monospace;
   white-space: nowrap;
 }
+
+/* COMMAND MASTER mobile and play mode update */
+html {
+  min-width: 320px;
+  min-height: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  width: 100%;
+  overflow-x: hidden;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.play-mode-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+  padding: 18px 20px;
+  background: #111925;
+  border: 1px solid #263345;
+  border-radius: 9px;
+}
+
+.play-mode-card strong {
+  display: block;
+  margin-top: 7px;
+  color: #e8edf5;
+  font-size: 14px;
+}
+
+.play-mode-card p {
+  margin: 5px 0 0;
+  color: #8793a5;
+  font-size: 11px;
+}
+
+.mode-buttons {
+  display: flex;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.mode-button {
+  min-height: 42px;
+  padding: 9px 15px;
+  color: #a9b5c5;
+  background: #080d13;
+  border: 1px solid #364354;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mode-button.active {
+  color: #092016;
+  background: #72f0b0;
+  border-color: #72f0b0;
+}
+
+.hint-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hint-count {
+  color: #8793a5;
+  font: 10px "DM Mono", monospace;
+}
+
+.hint-box strong {
+  display: block;
+  margin-bottom: 5px;
+}
+
+.hint-box p {
+  color: #bdebd3;
+}
+
+.hint-warning {
+  margin-top: 7px !important;
+  font-size: 11px !important;
+}
+
+.choice-area {
+  display: grid;
+  gap: 10px;
+  margin-top: 25px;
+}
+
+.choice-heading {
+  margin-bottom: 3px;
+  color: #72f0b0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.choice-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 12px;
+  text-align: left;
+  color: #e8edf5;
+  background: #111925;
+  border: 1px solid #364354;
+  border-radius: 7px;
+}
+
+.choice-button:hover,
+.choice-button:focus-visible {
+  border-color: #72f0b0;
+  outline: none;
+}
+
+.choice-number {
+  display: grid;
+  place-items: center;
+  flex: 0 0 27px;
+  width: 27px;
+  height: 27px;
+  color: #72f0b0;
+  background: #17372d;
+  border-radius: 5px;
+  font: 11px "DM Mono", monospace;
+}
+
+.choice-button code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #e8edf5;
+  background: transparent;
+  font: 12px/1.6 "DM Mono", monospace;
+}
+
+.command-form input {
+  font-size: 16px;
+}
+
+.command-form button,
+.clear-panel button,
+.hint-button {
+  min-height: 42px;
+}
+
+@media (max-width: 800px) {
+  .app-shell {
+    width: min(100% - 32px, 680px);
+  }
+
+  .game-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side-column {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .app-shell {
+    width: calc(100% - 28px);
+  }
+
+  .topbar {
+    height: 62px;
+  }
+
+  .brand {
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+
+  .brand-mark {
+    margin-right: 6px;
+  }
+
+  .topbar-right {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+
+  .hero {
+    padding: 34px 0 25px;
+  }
+
+  .hero h1 {
+    font-size: clamp(27px, 8vw, 36px);
+    letter-spacing: -1.5px;
+  }
+
+  .hero p {
+    font-size: 12px;
+    line-height: 1.8;
+  }
+
+  .level-row {
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .level-row h2 {
+    font-size: 17px;
+  }
+
+  .level-badge {
+    max-width: 110px;
+    overflow-wrap: anywhere;
+    font-size: 9px;
+  }
+
+  .mission-card,
+  .info-card {
+    padding: 17px;
+  }
+
+  .mission-card h3 {
+    font-size: 17px;
+    line-height: 1.6;
+  }
+
+  .play-mode-card {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 16px;
+  }
+
+  .mode-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .mode-button {
+    min-height: 46px;
+  }
+
+  .side-column {
+    grid-template-columns: 1fr;
+  }
+
+  .terminal-body {
+    padding: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .terminal-bar {
+    gap: 8px;
+    padding: 0 10px;
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+
+  .command-form {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .command-form label {
+    width: 100%;
+  }
+
+  .command-form input {
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .command-form button {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  .choice-button {
+    min-height: 54px;
+  }
+
+  .choice-button code {
+    font-size: 11px;
+  }
+
+  .clear-panel {
+    padding: 17px;
+  }
+
+  footer {
+    padding-bottom: calc(25px + env(safe-area-inset-bottom));
+  }
+}
